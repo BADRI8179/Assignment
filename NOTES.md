@@ -1,0 +1,8 @@
+# Notes
+1. **Chose:** bulk ingest with per-row errors, idempotency (`external_id`), append-only history with reversals, audit log, as-of balances, monthly summaries, tenant isolation, roles, concurrency safety. Money is integer minor units.
+2. **Isolation:** firm comes only from the API key; every query filters `firm_id`; other firms' ids return 404. **Concurrency:** writes use `BEGIN IMMEDIATE`, so balance and duplicate checks cannot race (tested with threads).
+3. **History:** DB triggers block UPDATE/DELETE on transactions and audit. Reversals post on *today's* date, so already-reported periods never silently change; the cost is that a month's net can include a prior month's reversal.
+4. **Risks handled:** overdraft (withdrawals, fees, transfers rejected), reuse of a reference with different details (409), double entries without a reference (flagged `possible_duplicate`, not blocked), large/backdated flags, CSV formula injection, support sees balances only (lookups audited).
+5. **Skipped:** FX conversion, audit hash-chaining / tamper evidence, key rotation UI, per-tenant encryption, reversing transfers leg-by-leg, backdated-entry restatement ("as known at" balances), amending flags after the fact.
+6. **Known soft spots:** rate limiter is per-process memory; a reversal of a credit that was already spent is allowed but flagged `negative_balance`; flag thresholds are constants, not per-firm config.
+7. **At 100x load:** SQLite's single writer is the first wall → Postgres (row/advisory locks per client instead of a global lock). Summaries then need monthly rollup tables; `/audit` and listings need keyset pagination on firm-scoped indexes (already cursor-based); the rate limiter moves to Redis.
